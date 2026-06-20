@@ -19,7 +19,7 @@ main.py - 程序入口，最简对话原型
   - Agent 循环（ReAct 模式）
 """
 
-from my_agent.llm import chat
+from my_agent.llm import chat_stream
 
 # ===== System Prompt =====
 # 这是 Agent 的"灵魂"——定义了 AI 的角色和行为规范
@@ -71,12 +71,14 @@ def main():
             {"role": "user", "content": user_input},
         ]
 
-        # 3. 调用 LLM
+        # 3. 流式调用 LLM
+        #    使用 chat_stream 逐 token 打印，而不是等完整回复
+        #    print(end="", flush=True) 确保每个 token 立刻显示在终端，不被缓冲
         try:
-            print()
-            reply = chat(messages)
-            print(f"AI: {reply}")
-            print()
+            print("\nAI: ", end="", flush=True)
+            for token in chat_stream(messages):
+                print(token, end="", flush=True)  # 逐字打印，不换行
+            print("\n")  # 打完换行
         except Exception as e:
             print(f"\n调用失败: {e}\n")
 
