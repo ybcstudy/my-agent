@@ -69,16 +69,25 @@ def run(user_input: str, history: list[dict]):
     messages = [SYSTEM_PROMPT] + history
 
     # 4. Agent 循环：反复调用 LLM 直到得到文本回复（而非工具调用）
-    for round_num in range(MAX_TOOL_ROUNDS):
+    for round_num in range(1, MAX_TOOL_ROUNDS + 1):
+
+        # --- 调试日志：每次 LLM 调用前 ---
+        print(f"  [LLM调用] 第{round_num}轮 | 消息数: {len(messages)} | 工具数: {len(tools)}")
 
         # 调用 LLM（带工具描述）
         response = chat_with_tools(messages, tools)
         message = response.choices[0].message
 
+        # --- 调试日志：token 消耗 ---
+        usage = response.usage
+        if usage:
+            print(f"  [Token] prompt: {usage.prompt_tokens} | completion: {usage.completion_tokens} | total: {usage.total_tokens}")
+
         # ----- 判断分支 -----
 
         # 情况 A: LLM 返回普通文本 → 任务完成
         if not message.tool_calls:
+            print(f"  [结果] 普通文本回复（未触发工具）")
             # 把 AI 回复加入历史（用于后续多轮对话）
             history.append({
                 "role": "assistant",
@@ -91,7 +100,8 @@ def run(user_input: str, history: list[dict]):
             return
 
         # 情况 B: LLM 要调用工具
-        print(f"  [思考] 需要调用工具: {', '.join(tc.function.name for tc in message.tool_calls)}")
+        tool_names = [tc.function.name for tc in message.tool_calls]
+        print(f"  [思考] 决定调用工具: {', '.join(tool_names)}")
 
         # B1: 把 AI 的调用请求（assistant 消息）加入历史
         #     注意：需要包含 tool_calls 信息，这样后续 tool 消息才能关联上
