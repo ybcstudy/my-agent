@@ -19,6 +19,12 @@ API 返回一个 JSON 响应，其中 choices[0].message.content 就是 AI 生�
 
 智谱 AI 的 API 格式兼容 OpenAI 标准，所以可以直接用 openai SDK，
 只需要把 base_url 改成智谱的地址即可。
+
+Function Calling（工具调用）：
+  通过 tools 参数告诉 LLM "你有哪些工具可以用"。
+  LLM 在推理时如果决定需要工具，会返回 tool_calls 而非普通文本。
+  我们的代码负责执行工具，然后把结果喂回 LLM 继续推理。
+  注意：带 tools 的调用不支持 stream，因为需要先检查是否有 tool_calls。
 """
 
 import os
@@ -126,3 +132,37 @@ def chat_stream(messages: list[dict], model: str = None):
         delta = chunk.choices[0].delta
         if delta.content:
             yield delta.content  # 逐块产出文本片段
+
+
+def chat_with_tools(messages: list[dict], tools: list[dict], model: str = None):
+    """
+    带工具描述的 LLM 调用，用于 Agent 循环。
+
+    原理:
+        与普通 chat() 的区别：
+        1. 多了 tools 参数 —— 告诉 LLM 有哪些工具可用
+        2. 返回完整的 response 对象（不是 str）
+           因为调用方需要检查 message.tool_calls 来判断 LLM 是否要调用工具
+        3. 不使用 stream 模式
+           因为必须先拿到完整响应，判断是"文本回复"还是"工具调用请求"
+
+    参数:
+        messages: 对话消息列表（同 chat）
+        tools: 工具描述列表（OpenAI Function Calling 格式）
+        model: 可选，模型名称
+
+    返回:
+        openai 的 ChatCompletion 响应对象
+        调用方通过 response.choices[0].message 获取消息
+        - message.content: 文本回复（可能为 None）
+        - message.tool_calls: 工具调用列表（可能为 None）
+    """
+    model = model or DEFAULT_MODEL
+
+    response = client.chat.completions.create(
+        model=model,
+        messages=messages,
+        tools=tools,  # 传入工具描述，LLM 据此决定是否调用工具
+    )
+
+    return response

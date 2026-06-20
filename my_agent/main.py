@@ -1,57 +1,47 @@
 """
-main.py - 程序入口，最简对话原型
+main.py - 程序入口
 
 原理说明：
 -----------
-这是整个 Agent 系统的最小可用原型（MVP）。
+这是整个 Agent 系统的入口，负责：
+  1. 初始化工具系统（import tools 包触发自动注册）
+  2. 维护对话历史（跨多轮对话）
+  3. REPL 交互循环（Read-Eval-Print Loop）
 
 工作流程：
-  1. 定义 System Prompt —— 告诉 LLM "你是谁、该怎么表现"
-  2. 进入循环，不断读取用户输入
-  3. 将用户消息追加到对话历史
-  4. 把完整对话历史发给 LLM，获取回复
-  5. 将 AI 回复追加到对话历史（用于下一轮的上下文）
-  6. 打印回复，回到步骤 2
-
-注意：这个版本是最简单的，后续会在此基础上加入：
-  - 工具调用（Function Calling）
-  - 上下文窗口管理
-  - Agent 循环（ReAct 模式）
+  用户输入 → agent.run() → [可能多轮工具调用] → 流式输出最终回复 → 等待下一条输入
 """
 
-from my_agent.llm import chat_stream
+# 导入 tools 包，触发所有工具的自动注册
+# 这是 Python 的一个常用技巧：import 模块会执行其顶层代码，
+# @register_tool 装饰器在此时完成注册
+import my_agent.tools  # noqa: F401
 
-# ===== System Prompt =====
-# 这是 Agent 的"灵魂"——定义了 AI 的角色和行为规范
-# 它会被放在每条请求的最前面，LLM 会据此调整自己的回复风格
-SYSTEM_PROMPT = {
-    "role": "system",
-    "content": (
-        "你是一个有帮助的 AI 编程助手。"
-        "请用简洁清晰的中文回答用户的编程相关问题。"
-        "如果不确定答案，请诚实说明而不是编造。"
-    ),
-}
+from my_agent.agent import run
+from my_agent.tools.base import ToolRegistry
 
 
 def main():
     """
-    主函数：实现最简对话循环。
+    主函数：REPL 交互循环。
 
-    这个函数展示了一个 Agent 的核心交互模式：
-    读取输入 → 构建消息 → 调用 LLM → 输出结果
-
-    当前是最简版本，只有"用户 → AI"的单次往返，
-    后续 Step 4 会加入完整的多轮对话历史管理。
+    REPL = Read-Eval-Print Loop（读取-求值-输出-循环）
+    这是 CLI 程序最经典的交互模式。
     """
+    # 打印欢迎信息 + 可用工具列表
     print("=" * 50)
     print("  My Agent - 你的 AI 编程助手")
     print("  输入 'exit' 或 'quit' 退出")
+    print(f"  可用工具: {', '.join(ToolRegistry.list_tools())}")
     print("=" * 50)
     print()
 
+    # 对话历史：跨多轮对话维护，让 AI 能"记住"之前的对话
+    # 后续 Step 4 会加入上下文窗口管理（token 计数、超长截断）
+    history = []
+
     while True:
-        # 1. 读取用户输入
+        # 读取用户输入
         user_input = input("你: ").strip()
 
         # 跳过空输入
@@ -63,24 +53,11 @@ def main():
             print("再见！")
             break
 
-        # 2. 构建消息列表
-        #    当前是最简版：只有 system prompt + 当前这条用户消息
-        #    后续会维护完整的多轮对话历史
-        messages = [
-            SYSTEM_PROMPT,
-            {"role": "user", "content": user_input},
-        ]
-
-        # 3. 流式调用 LLM
-        #    使用 chat_stream 逐 token 打印，而不是等完整回复
-        #    print(end="", flush=True) 确保每个 token 立刻显示在终端，不被缓冲
+        # 交给 Agent 处理（可能涉及多轮工具调用）
         try:
-            print("\nAI: ", end="", flush=True)
-            for token in chat_stream(messages):
-                print(token, end="", flush=True)  # 逐字打印，不换行
-            print("\n")  # 打完换行
+            run(user_input, history)
         except Exception as e:
-            print(f"\n调用失败: {e}\n")
+            print(f"\n出错: {e}\n")
 
 
 if __name__ == "__main__":
